@@ -1,10 +1,13 @@
 package br.com.nevvesdev.marketguard.api;
 
+import br.com.nevvesdev.marketguard.exception.DuplicateWatchlistItemException;
+import br.com.nevvesdev.marketguard.exception.InvalidSymbolException;
 import br.com.nevvesdev.marketguard.exception.MarketDataException;
 import br.com.nevvesdev.marketguard.exception.MarketDataRateLimitException;
 import br.com.nevvesdev.marketguard.exception.MarketDataTimeoutException;
 import br.com.nevvesdev.marketguard.exception.MarketDataUnavailableException;
 import br.com.nevvesdev.marketguard.exception.SymbolNotFoundException;
+import br.com.nevvesdev.marketguard.exception.WatchlistItemNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -23,6 +26,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(SymbolNotFoundException.class)
     ResponseEntity<ProblemDetail> handleSymbolNotFound(SymbolNotFoundException ex) {
         return respond(HttpStatus.NOT_FOUND, "Ativo não encontrado", ex);
+    }
+
+    @ExceptionHandler(InvalidSymbolException.class)
+    ResponseEntity<ProblemDetail> handleInvalidSymbol(InvalidSymbolException ex) {
+        return plain(HttpStatus.BAD_REQUEST, "Símbolo inválido", ex.getMessage());
+    }
+
+    @ExceptionHandler(DuplicateWatchlistItemException.class)
+    ResponseEntity<ProblemDetail> handleDuplicate(DuplicateWatchlistItemException ex) {
+        return plain(HttpStatus.CONFLICT, "Ativo já monitorado", ex.getMessage());
+    }
+
+    @ExceptionHandler(WatchlistItemNotFoundException.class)
+    ResponseEntity<ProblemDetail> handleWatchlistItemNotFound(WatchlistItemNotFoundException ex) {
+        return plain(HttpStatus.NOT_FOUND, "Item não encontrado na watchlist", ex.getMessage());
     }
 
     @ExceptionHandler(MarketDataRateLimitException.class)
@@ -49,10 +67,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> handleUnexpected(Exception ex) {
         log.error("Erro inesperado", ex);
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR, "Ocorreu um erro inesperado");
-        problem.setTitle("Erro interno");
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(problem);
+        return plain(HttpStatus.INTERNAL_SERVER_ERROR, "Erro interno", "Ocorreu um erro inesperado");
     }
 
     private ResponseEntity<ProblemDetail> respond(HttpStatus status, String title, MarketDataException ex) {
@@ -64,5 +79,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setTitle(title);
         problem.setProperty("source", ex.source());
         return problem;
+    }
+
+    private ResponseEntity<ProblemDetail> plain(HttpStatus status, String title, String detail) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        problem.setTitle(title);
+        return ResponseEntity.status(status).body(problem);
     }
 }
