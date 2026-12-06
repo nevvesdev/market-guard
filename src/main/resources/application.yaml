@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: market-guard
+
+market:
+  binance:
+    base-url: https://data-api.binance.vision
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
