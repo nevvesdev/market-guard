@@ -9,5 +9,6 @@ public record BinanceTicker(
         String priceChangePercent,
         String highPrice,
         String lowPrice,
-        String volume) {
+        String volume,
+        long closeTime) {
 }
