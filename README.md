@@ -8,13 +8,17 @@ Monitor de mercado de criptomoedas e ações com guardrails: cotações com font
 - Spring Boot 4.2.0
 - Maven
 
-## Executar
+## Como rodar
 
 ```bash
+docker compose up -d
+export BRAPI_TOKEN=seu-token
 ./mvnw spring-boot:run
 ```
 
-Não requer chave de API nesta fase.
+O schema é criado por migrações Flyway. Um agendador coleta as cotações de toda a watchlist a cada 5 minutos e grava cada leitura no Postgres. Ações só são coletadas em dias úteis, dentro da janela configurada, para poupar a cota da brapi; feriados da B3 não são considerados.
+
+Os testes de persistência e de fluxo sobem um Postgres real com Testcontainers, então o Docker precisa estar rodando para o `./mvnw verify`.
 
 ## Configuração
 
@@ -23,6 +27,14 @@ Não requer chave de API nesta fase.
 | `BRAPI_TOKEN` | Token da brapi.dev. Opcional: sem ele, só PETR4, VALE3, MGLU3 e ITUB4 respondem | vazio |
 | `MARKET_HTTP_CONNECT_TIMEOUT` | Timeout de conexão com os provedores | `2s` |
 | `MARKET_HTTP_READ_TIMEOUT` | Timeout de leitura das respostas dos provedores | `5s` |
+| `DB_URL` | URL JDBC do Postgres | `jdbc:postgresql://localhost:5432/marketguard` |
+| `DB_USER` | Usuário do banco | `marketguard` |
+| `DB_PASSWORD` | Senha do banco | `marketguard` |
+| `MARKET_COLLECTOR_ENABLED` | Liga ou desliga a coleta agendada | `true` |
+| `MARKET_COLLECTOR_INTERVAL` | Intervalo entre coletas, em formato ISO-8601 | `PT5M` |
+| `MARKET_COLLECTOR_INITIAL_DELAY` | Espera antes da primeira coleta | `PT10S` |
+| `MARKET_COLLECTOR_STOCK_OPEN_HOUR` | Hora de abertura da janela de coleta de ações (Brasília) | `10` |
+| `MARKET_COLLECTOR_STOCK_CLOSE_HOUR` | Hora de fechamento da janela de coleta de ações (Brasília) | `18` |
 
 ## Endpoints
 
@@ -31,6 +43,10 @@ Não requer chave de API nesta fase.
 | GET | `/api/v1/crypto/{symbol}` | Cotação de 24h de um par da Binance (ex.: `BTCUSDT`) |
 | GET | `/api/v1/stocks/{ticker}` | Cotação de uma ação da B3 (ex.: `PETR4`) |
 | GET | `/actuator/health` | Saúde da aplicação |
+| GET | `/api/v1/watchlist` | Lista os ativos monitorados |
+| POST | `/api/v1/watchlist` | Adiciona um ativo (`{"assetType":"CRYPTO","symbol":"BTCUSDT"}`); o provedor é consultado antes de salvar |
+| DELETE | `/api/v1/watchlist/{id}` | Remove um ativo da watchlist |
+| GET | `/api/v1/watchlist/{id}/snapshots?limit=20` | Histórico de cotações coletadas, das mais recentes para as mais antigas |
 
 Toda cotação traz `source` (origem do dado), `marketTime` (horário do dado no provedor) e `fetchedAt` (horário da consulta). A janela de variação, máxima, mínima e volume é de 24h para cripto e do pregão do dia para ações.
 
@@ -54,7 +70,7 @@ Os erros seguem a RFC 9457 (`application/problem+json`).
 
 - [x] Fase 0: scaffold e cotação de cripto
 - [x] Fase 1: erros, validação, timeouts e ações da B3
-- [ ] Fase 2: watchlist e coleta agendada com Postgres
+- [x] Fase 2: watchlist e coleta agendada com Postgres
 - [ ] Fase 3: alertas por variação
 - [ ] Fase 4: resumo por LLM via llm-gateway
 - [ ] Fase 5: guardrails
