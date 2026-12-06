@@ -1,6 +1,14 @@
 spring:
   application:
     name: market-guard
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/marketguard}
+    username: ${DB_USER:marketguard}
+    password: ${DB_PASSWORD:marketguard}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
 
 market:
   http:
@@ -11,6 +19,12 @@ market:
   brapi:
     base-url: https://brapi.dev
     token: ${BRAPI_TOKEN:}
+  collector:
+    enabled: true
+    interval: PT5M
+    initial-delay: PT10S
+    stock-open-hour: 10
+    stock-close-hour: 18
 
 management:
   endpoints:
