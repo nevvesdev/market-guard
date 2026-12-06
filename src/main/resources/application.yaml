@@ -3,8 +3,14 @@ spring:
     name: market-guard
 
 market:
+  http:
+    connect-timeout: 2s
+    read-timeout: 5s
   binance:
     base-url: https://data-api.binance.vision
+  brapi:
+    base-url: https://brapi.dev
+    token: ${BRAPI_TOKEN:}
 
 management:
   endpoints:
