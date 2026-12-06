@@ -2,6 +2,7 @@ package br.com.nevvesdev.marketguard.api;
 
 import br.com.nevvesdev.marketguard.model.Quote;
 import br.com.nevvesdev.marketguard.service.CryptoQuoteService;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,7 +19,8 @@ public class CryptoController {
     }
 
     @GetMapping("/{symbol}")
-    public Quote quote(@PathVariable String symbol) {
+    public Quote quote(@PathVariable
+                       @Pattern(regexp = "^[A-Za-z0-9]{5,20}$", message = "símbolo inválido") String symbol) {
         return service.getQuote(symbol);
     }
 }

@@ -6,10 +6,11 @@ import java.time.Instant;
 public record Quote(
         String symbol,
         BigDecimal price,
-        BigDecimal changePercent24h,
-        BigDecimal high24h,
-        BigDecimal low24h,
-        BigDecimal volume24h,
+        BigDecimal changePercent,
+        BigDecimal high,
+        BigDecimal low,
+        BigDecimal volume,
         String source,
+        Instant marketTime,
         Instant fetchedAt) {
 }

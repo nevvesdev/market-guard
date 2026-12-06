@@ -13,8 +13,6 @@ import java.util.Locale;
 @Service
 public class CryptoQuoteService {
 
-    private static final String SOURCE = "binance";
-
     private final BinanceClient binanceClient;
     private final Clock clock;
 
@@ -32,7 +30,8 @@ public class CryptoQuoteService {
                 new BigDecimal(ticker.highPrice()),
                 new BigDecimal(ticker.lowPrice()),
                 new BigDecimal(ticker.volume()),
-                SOURCE,
+                BinanceClient.SOURCE,
+                Instant.ofEpochMilli(ticker.closeTime()),
                 Instant.now(clock));
     }
 }
