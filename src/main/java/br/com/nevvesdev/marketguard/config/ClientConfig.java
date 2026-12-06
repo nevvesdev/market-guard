@@ -11,7 +11,7 @@ import java.net.http.HttpClient;
 import java.time.Clock;
 
 @Configuration
-@EnableConfigurationProperties({BinanceProperties.class, BrapiProperties.class, HttpProperties.class})
+@EnableConfigurationProperties({BinanceProperties.class, BrapiProperties.class, HttpProperties.class, CollectorProperties.class})
 public class ClientConfig {
 
     @Bean
