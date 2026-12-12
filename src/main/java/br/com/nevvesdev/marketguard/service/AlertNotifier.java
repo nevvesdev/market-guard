@@ -1,4 +1,8 @@
 package br.com.nevvesdev.marketguard.service;
 
-public class AlertNotifier {
+import br.com.nevvesdev.marketguard.entity.AlertEvent;
+
+public interface AlertNotifier {
+
+    void send(AlertEvent event);
 }
