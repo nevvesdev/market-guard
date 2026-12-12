@@ -9,6 +9,10 @@ import br.com.nevvesdev.marketguard.exception.MarketDataUnavailableException;
 import br.com.nevvesdev.marketguard.exception.SymbolNotFoundException;
 import br.com.nevvesdev.marketguard.exception.WatchlistItemNotFoundException;
 import br.com.nevvesdev.marketguard.exception.AlertRuleNotFoundException;
+import br.com.nevvesdev.marketguard.exception.LlmRateLimitException;
+import br.com.nevvesdev.marketguard.exception.LlmTimeoutException;
+import br.com.nevvesdev.marketguard.exception.LlmUnavailableException;
+import br.com.nevvesdev.marketguard.exception.NoMarketDataException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -47,6 +51,34 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AlertRuleNotFoundException.class)
     ResponseEntity<ProblemDetail> handleAlertRuleNotFound(AlertRuleNotFoundException ex) {
         return plain(HttpStatus.NOT_FOUND, "Regra de alerta não encontrada", ex.getMessage());
+    }
+
+    @ExceptionHandler(NoMarketDataException.class)
+    ResponseEntity<ProblemDetail> handleNoMarketData(NoMarketDataException ex) {
+        return plain(HttpStatus.CONFLICT, "Sem dados para resumir", ex.getMessage());
+    }
+
+    @ExceptionHandler(LlmRateLimitException.class)
+    ResponseEntity<ProblemDetail> handleLlmRateLimit(LlmRateLimitException ex) {
+        log.warn("Limite do gateway de LLM excedido");
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS);
+        ex.retryAfter().ifPresent(retryAfter ->
+                builder.header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter.toSeconds())));
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+        problem.setTitle("Limite do gateway de LLM excedido");
+        return builder.body(problem);
+    }
+
+    @ExceptionHandler(LlmTimeoutException.class)
+    ResponseEntity<ProblemDetail> handleLlmTimeout(LlmTimeoutException ex) {
+        log.warn("Tempo esgotado ao consultar o gateway de LLM");
+        return plain(HttpStatus.GATEWAY_TIMEOUT, "Gateway de LLM não respondeu a tempo", ex.getMessage());
+    }
+
+    @ExceptionHandler(LlmUnavailableException.class)
+    ResponseEntity<ProblemDetail> handleLlmUnavailable(LlmUnavailableException ex) {
+        log.warn("Gateway de LLM indisponível: {}", ex.getMessage());
+        return plain(HttpStatus.BAD_GATEWAY, "Gateway de LLM indisponível", ex.getMessage());
     }
 
     @ExceptionHandler(MarketDataRateLimitException.class)
