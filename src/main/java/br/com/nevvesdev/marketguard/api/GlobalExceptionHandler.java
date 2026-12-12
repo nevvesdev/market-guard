@@ -8,6 +8,7 @@ import br.com.nevvesdev.marketguard.exception.MarketDataTimeoutException;
 import br.com.nevvesdev.marketguard.exception.MarketDataUnavailableException;
 import br.com.nevvesdev.marketguard.exception.SymbolNotFoundException;
 import br.com.nevvesdev.marketguard.exception.WatchlistItemNotFoundException;
+import br.com.nevvesdev.marketguard.exception.AlertRuleNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -41,6 +42,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(WatchlistItemNotFoundException.class)
     ResponseEntity<ProblemDetail> handleWatchlistItemNotFound(WatchlistItemNotFoundException ex) {
         return plain(HttpStatus.NOT_FOUND, "Item não encontrado na watchlist", ex.getMessage());
+    }
+
+    @ExceptionHandler(AlertRuleNotFoundException.class)
+    ResponseEntity<ProblemDetail> handleAlertRuleNotFound(AlertRuleNotFoundException ex) {
+        return plain(HttpStatus.NOT_FOUND, "Regra de alerta não encontrada", ex.getMessage());
     }
 
     @ExceptionHandler(MarketDataRateLimitException.class)
