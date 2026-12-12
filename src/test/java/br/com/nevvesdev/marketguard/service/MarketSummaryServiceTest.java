@@ -1,4 +1,126 @@
 package br.com.nevvesdev.marketguard.service;
 
-public class MarketSummaryServiceTest {
+import br.com.nevvesdev.marketguard.client.LlmGatewayClient;
+import br.com.nevvesdev.marketguard.entity.QuoteSnapshot;
+import br.com.nevvesdev.marketguard.entity.WatchlistItem;
+import br.com.nevvesdev.marketguard.exception.LlmUnavailableException;
+import br.com.nevvesdev.marketguard.exception.NoMarketDataException;
+import br.com.nevvesdev.marketguard.exception.WatchlistItemNotFoundException;
+import br.com.nevvesdev.marketguard.model.AssetType;
+import br.com.nevvesdev.marketguard.model.MarketSummary;
+import br.com.nevvesdev.marketguard.model.Quote;
+import br.com.nevvesdev.marketguard.repository.AlertEventRepository;
+import br.com.nevvesdev.marketguard.repository.QuoteSnapshotRepository;
+import br.com.nevvesdev.marketguard.repository.WatchlistRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.Limit;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class MarketSummaryServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-05T20:00:00Z");
+
+    private WatchlistRepository watchlist;
+    private QuoteSnapshotRepository snapshots;
+    private AlertEventRepository events;
+    private LlmGatewayClient llm;
+    private MarketSummaryService service;
+
+    @BeforeEach
+    void setUp() {
+        watchlist = mock(WatchlistRepository.class);
+        snapshots = mock(QuoteSnapshotRepository.class);
+        events = mock(AlertEventRepository.class);
+        llm = mock(LlmGatewayClient.class);
+        service = new MarketSummaryService(watchlist, snapshots, events, llm, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void deveGerarResumoComOsFatosUsadosEOHorarioDeGeracao() {
+        stubItemWithHistory();
+        when(llm.ask(anyString())).thenReturn("Resumo gerado.");
+
+        MarketSummary summary = service.summarize(1L);
+
+        assertThat(summary.summary()).isEqualTo("Resumo gerado.");
+        assertThat(summary.facts().symbol()).isEqualTo("BTCUSDT");
+        assertThat(summary.facts().price()).isEqualByComparingTo("100");
+        assertThat(summary.generatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void devePassarAoGatewayOPromptMontadoComOsFatos() {
+        stubItemWithHistory();
+        when(llm.ask(anyString())).thenReturn("Resumo gerado.");
+
+        service.summarize(1L);
+
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(llm).ask(captor.capture());
+        assertThat(captor.getValue()).contains("Ativo: BTCUSDT").contains("Preço: 100").contains("Fonte: binance");
+    }
+
+    @Test
+    void deveRejeitarItemInexistente() {
+        when(watchlist.findById(9L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.summarize(9L)).isInstanceOf(WatchlistItemNotFoundException.class);
+
+        verifyNoInteractions(llm);
+    }
+
+    @Test
+    void deveRejeitarItemSemCotacoesColetadasSemChamarOGateway() {
+        when(watchlist.findById(1L)).thenReturn(Optional.of(new WatchlistItem(AssetType.CRYPTO, "BTCUSDT", NOW)));
+        when(snapshots.findByAssetTypeAndSymbolOrderByFetchedAtDesc(
+                eq(AssetType.CRYPTO), eq("BTCUSDT"), any(Limit.class))).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.summarize(1L)).isInstanceOf(NoMarketDataException.class);
+
+        verifyNoInteractions(llm);
+    }
+
+    @Test
+    void devePropagarFalhaDoGateway() {
+        stubItemWithHistory();
+        when(llm.ask(anyString())).thenThrow(new LlmUnavailableException("fora do ar"));
+
+        assertThatThrownBy(() -> service.summarize(1L)).isInstanceOf(LlmUnavailableException.class);
+    }
+
+    private void stubItemWithHistory() {
+        when(watchlist.findById(1L)).thenReturn(Optional.of(new WatchlistItem(AssetType.CRYPTO, "BTCUSDT", NOW)));
+        QuoteSnapshot snapshot = QuoteSnapshot.of(AssetType.CRYPTO, "BTCUSDT", new Quote(
+                "BTCUSDT",
+                new BigDecimal("100"),
+                new BigDecimal("0.5"),
+                new BigDecimal("110"),
+                new BigDecimal("90"),
+                new BigDecimal("1000"),
+                "binance",
+                NOW,
+                NOW));
+        when(snapshots.findByAssetTypeAndSymbolOrderByFetchedAtDesc(
+                eq(AssetType.CRYPTO), eq("BTCUSDT"), any(Limit.class))).thenReturn(List.of(snapshot));
+        when(events.findByAssetTypeAndSymbolOrderByTriggeredAtDesc(
+                eq(AssetType.CRYPTO), eq("BTCUSDT"), any(Limit.class))).thenReturn(List.of());
+    }
 }
