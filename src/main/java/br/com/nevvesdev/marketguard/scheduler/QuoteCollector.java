@@ -5,12 +5,14 @@ import br.com.nevvesdev.marketguard.entity.WatchlistItem;
 import br.com.nevvesdev.marketguard.exception.MarketDataException;
 import br.com.nevvesdev.marketguard.model.AssetType;
 import br.com.nevvesdev.marketguard.model.Quote;
+import br.com.nevvesdev.marketguard.model.QuoteCollectedEvent;
 import br.com.nevvesdev.marketguard.repository.QuoteSnapshotRepository;
 import br.com.nevvesdev.marketguard.repository.WatchlistRepository;
 import br.com.nevvesdev.marketguard.service.MarketSchedule;
 import br.com.nevvesdev.marketguard.service.QuoteLookupService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -23,15 +25,18 @@ public class QuoteCollector {
     private final QuoteSnapshotRepository snapshots;
     private final QuoteLookupService lookup;
     private final MarketSchedule schedule;
+    private final ApplicationEventPublisher publisher;
 
     public QuoteCollector(WatchlistRepository watchlist,
                           QuoteSnapshotRepository snapshots,
                           QuoteLookupService lookup,
-                          MarketSchedule schedule) {
+                          MarketSchedule schedule,
+                          ApplicationEventPublisher publisher) {
         this.watchlist = watchlist;
         this.snapshots = snapshots;
         this.lookup = lookup;
         this.schedule = schedule;
+        this.publisher = publisher;
     }
 
     @Scheduled(
@@ -57,6 +62,8 @@ public class QuoteCollector {
                 Quote quote = lookup.lookup(item.getAssetType(), item.getSymbol());
                 snapshots.save(QuoteSnapshot.of(item.getAssetType(), item.getSymbol(), quote));
                 collected++;
+                publisher.publishEvent(new QuoteCollectedEvent(
+                        item.getId(), item.getAssetType(), item.getSymbol(), quote.price(), quote.fetchedAt()));
             } catch (MarketDataException ex) {
                 failed++;
                 log.warn("Falha ao coletar {} {} no provedor {}: {}",

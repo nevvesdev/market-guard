@@ -5,12 +5,16 @@ import br.com.nevvesdev.marketguard.entity.WatchlistItem;
 import br.com.nevvesdev.marketguard.exception.MarketDataTimeoutException;
 import br.com.nevvesdev.marketguard.model.AssetType;
 import br.com.nevvesdev.marketguard.model.Quote;
+import br.com.nevvesdev.marketguard.model.QuoteCollectedEvent;
 import br.com.nevvesdev.marketguard.repository.QuoteSnapshotRepository;
 import br.com.nevvesdev.marketguard.repository.WatchlistRepository;
 import br.com.nevvesdev.marketguard.service.MarketSchedule;
 import br.com.nevvesdev.marketguard.service.QuoteLookupService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -34,6 +38,7 @@ class QuoteCollectorTest {
     private QuoteSnapshotRepository snapshots;
     private QuoteLookupService lookup;
     private MarketSchedule schedule;
+    private ApplicationEventPublisher publisher;
     private QuoteCollector collector;
 
     @BeforeEach
@@ -42,7 +47,8 @@ class QuoteCollectorTest {
         snapshots = mock(QuoteSnapshotRepository.class);
         lookup = mock(QuoteLookupService.class);
         schedule = mock(MarketSchedule.class);
-        collector = new QuoteCollector(watchlist, snapshots, lookup, schedule);
+        publisher = mock(ApplicationEventPublisher.class);
+        collector = new QuoteCollector(watchlist, snapshots, lookup, schedule, publisher);
     }
 
     @Test
@@ -57,6 +63,7 @@ class QuoteCollectorTest {
 
         assertThat(result).isEqualTo(new CollectionResult(2, 0, 0));
         verify(snapshots, times(2)).save(any(QuoteSnapshot.class));
+        verify(publisher, times(2)).publishEvent(any(QuoteCollectedEvent.class));
     }
 
     @Test
@@ -86,6 +93,7 @@ class QuoteCollectorTest {
         CollectionResult result = collector.collectOnce();
 
         assertThat(result).isEqualTo(new CollectionResult(1, 1, 0));
+        verify(publisher, times(1)).publishEvent(any(QuoteCollectedEvent.class));
     }
 
     @Test
@@ -100,6 +108,26 @@ class QuoteCollectorTest {
         CollectionResult result = collector.collectOnce();
 
         assertThat(result).isEqualTo(new CollectionResult(1, 1, 0));
+    }
+
+    @Test
+    void devePublicarEventoComIdDoItemEPrecoColetado() {
+        WatchlistItem item = new WatchlistItem(AssetType.CRYPTO, "BTCUSDT", NOW);
+        ReflectionTestUtils.setField(item, "id", 7L);
+        when(schedule.isStockMarketOpen()).thenReturn(true);
+        when(watchlist.findAllByOrderByCreatedAtAsc()).thenReturn(List.of(item));
+        when(lookup.lookup(AssetType.CRYPTO, "BTCUSDT")).thenReturn(quote());
+
+        collector.collectOnce();
+
+        ArgumentCaptor<QuoteCollectedEvent> captor = ArgumentCaptor.forClass(QuoteCollectedEvent.class);
+        verify(publisher).publishEvent(captor.capture());
+        QuoteCollectedEvent event = captor.getValue();
+        assertThat(event.watchlistItemId()).isEqualTo(7L);
+        assertThat(event.assetType()).isEqualTo(AssetType.CRYPTO);
+        assertThat(event.symbol()).isEqualTo("BTCUSDT");
+        assertThat(event.price()).isEqualByComparingTo("100");
+        assertThat(event.fetchedAt()).isEqualTo(NOW);
     }
 
     private static Quote quote() {
