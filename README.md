@@ -47,6 +47,10 @@ Os testes de persistência e de fluxo sobem um Postgres real com Testcontainers,
 | POST | `/api/v1/watchlist` | Adiciona um ativo (`{"assetType":"CRYPTO","symbol":"BTCUSDT"}`); o provedor é consultado antes de salvar |
 | DELETE | `/api/v1/watchlist/{id}` | Remove um ativo da watchlist |
 | GET | `/api/v1/watchlist/{id}/snapshots?limit=20` | Histórico de cotações coletadas, das mais recentes para as mais antigas |
+| POST | `/api/v1/alert-rules` | Cria uma regra de alerta (`{"watchlistItemId":1,"direction":"DROP","thresholdPercent":3,"windowMinutes":60,"cooldownMinutes":30}`) |
+| GET | `/api/v1/alert-rules` | Lista as regras de alerta |
+| DELETE | `/api/v1/alert-rules/{id}` | Remove uma regra |
+| GET | `/api/v1/alerts?limit=20` | Alertas disparados, dos mais recentes para os mais antigos |
 
 Toda cotação traz `source` (origem do dado), `marketTime` (horário do dado no provedor) e `fetchedAt` (horário da consulta). A janela de variação, máxima, mínima e volume é de 24h para cripto e do pregão do dia para ações.
 
@@ -66,12 +70,17 @@ Os erros seguem a RFC 9457 (`application/problem+json`).
 
 - Criptomoedas: API pública de dados de mercado da Binance (`data-api.binance.vision`), sem autenticação.
 - Ações da B3: brapi.dev. O plano gratuito tem cota mensal e atraso nas cotações, por isso o `marketTime` vem sempre na resposta.
+
+## Alertas de variação
+
+Cada regra pertence a um ativo da watchlist e tem uma direção (`DROP`, `RISE` ou `ANY`), um limite percentual, uma janela em minutos e um cooldown. A cada cotação coletada, o preço atual é comparado ao último preço registrado até o início da janela. Quando a variação atinge o limite, o app grava um evento de alerta, registra no log e não dispara a mesma regra de novo até o fim do cooldown. Regras sem histórico suficiente para cobrir a janela não são avaliadas. Os alertas são informativos: o app não recomenda compra ou venda.
+
 ## Roadmap
 
 - [x] Fase 0: scaffold e cotação de cripto
 - [x] Fase 1: erros, validação, timeouts e ações da B3
 - [x] Fase 2: watchlist e coleta agendada com Postgres
-- [ ] Fase 3: alertas por variação
+- [x] Fase 3: alertas por variação
 - [ ] Fase 4: resumo por LLM via llm-gateway
 - [ ] Fase 5: guardrails
 - [ ] Fase 6: observabilidade, testes de integração e CI
