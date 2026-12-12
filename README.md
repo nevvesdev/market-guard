@@ -35,6 +35,8 @@ Os testes de persistência e de fluxo sobem um Postgres real com Testcontainers,
 | `MARKET_COLLECTOR_INITIAL_DELAY` | Espera antes da primeira coleta | `PT10S` |
 | `MARKET_COLLECTOR_STOCK_OPEN_HOUR` | Hora de abertura da janela de coleta de ações (Brasília) | `10` |
 | `MARKET_COLLECTOR_STOCK_CLOSE_HOUR` | Hora de fechamento da janela de coleta de ações (Brasília) | `18` |
+| `LLM_GATEWAY_URL` | URL base do llm-gateway | `http://localhost:8081` |
+| `LLM_GATEWAY_READ_TIMEOUT` | Timeout de leitura das respostas do gateway | `30s` |
 
 ## Endpoints
 
@@ -51,6 +53,7 @@ Os testes de persistência e de fluxo sobem um Postgres real com Testcontainers,
 | GET | `/api/v1/alert-rules` | Lista as regras de alerta |
 | DELETE | `/api/v1/alert-rules/{id}` | Remove uma regra |
 | GET | `/api/v1/alerts?limit=20` | Alertas disparados, dos mais recentes para os mais antigos |
+| GET | `/api/v1/watchlist/{id}/summary` | Resumo em linguagem natural do ativo, gerado pelo llm-gateway a partir do histórico e dos alertas, junto com os dados usados |
 
 Toda cotação traz `source` (origem do dado), `marketTime` (horário do dado no provedor) e `fetchedAt` (horário da consulta). A janela de variação, máxima, mínima e volume é de 24h para cripto e do pregão do dia para ações.
 
@@ -75,13 +78,17 @@ Os erros seguem a RFC 9457 (`application/problem+json`).
 
 Cada regra pertence a um ativo da watchlist e tem uma direção (`DROP`, `RISE` ou `ANY`), um limite percentual, uma janela em minutos e um cooldown. A cada cotação coletada, o preço atual é comparado ao último preço registrado até o início da janela. Quando a variação atinge o limite, o app grava um evento de alerta, registra no log e não dispara a mesma regra de novo até o fim do cooldown. Regras sem histórico suficiente para cobrir a janela não são avaliadas. Os alertas são informativos: o app não recomenda compra ou venda.
 
+## Resumo de mercado por LLM
+
+O resumo é gerado pelo [llm-gateway](https://github.com/nevvesdev/llm-gateway), que precisa estar rodando (por padrão em `localhost:8081`). Os números são calculados pelo código a partir do histórico no Postgres, e o modelo só redige o texto: o prompt contém apenas preço, variação, fonte, horários e alertas recentes, com instruções para não inventar números, não prever e não recomendar compra ou venda. A resposta inclui o bloco `facts` com exatamente os dados enviados ao modelo.
+
 ## Roadmap
 
 - [x] Fase 0: scaffold e cotação de cripto
 - [x] Fase 1: erros, validação, timeouts e ações da B3
 - [x] Fase 2: watchlist e coleta agendada com Postgres
 - [x] Fase 3: alertas por variação
-- [ ] Fase 4: resumo por LLM via llm-gateway
+- [x] Fase 4: resumo por LLM via llm-gateway
 - [ ] Fase 5: guardrails
 - [ ] Fase 6: observabilidade, testes de integração e CI
 
