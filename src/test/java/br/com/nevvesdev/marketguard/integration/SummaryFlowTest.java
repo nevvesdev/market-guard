@@ -14,6 +14,8 @@ import br.com.nevvesdev.marketguard.repository.AlertRuleRepository;
 import br.com.nevvesdev.marketguard.repository.QuoteSnapshotRepository;
 import br.com.nevvesdev.marketguard.repository.WatchlistRepository;
 import br.com.nevvesdev.marketguard.support.PostgresTestConfig;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -86,7 +88,8 @@ class SummaryFlowTest {
                 .andExpect(jsonPath("$.facts.symbol").value("BTCUSDT"))
                 .andExpect(jsonPath("$.facts.snapshotCount").value(2))
                 .andExpect(jsonPath("$.facts.observedChangePercent").value(5.0))
-                .andExpect(jsonPath("$.facts.alerts.length()").value(1));
+                .andExpect(jsonPath("$.facts.alerts.length()").value(1))
+                .andExpect(jsonPath("$.guardrail.status").value("VERIFIED"));
 
         ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
         verify(llm).ask(captor.capture());
@@ -95,6 +98,7 @@ class SummaryFlowTest {
                 .contains("Preço: 105")
                 .contains("Alertas recentes:")
                 .contains("regra de queda");
+
     }
 
     @Test
@@ -104,6 +108,20 @@ class SummaryFlowTest {
         mockMvc.perform(get("/api/v1/watchlist/{id}/summary", item.getId()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Sem dados para resumir"));
+    }
+
+    @Test
+    void deveSubstituirTextoComRecomendacaoPeloResumoDeterministico() throws Exception {
+        WatchlistItem item = watchlist.save(new WatchlistItem(AssetType.CRYPTO, "BTCUSDT", T0));
+        snapshots.save(QuoteSnapshot.of(AssetType.CRYPTO, "BTCUSDT", quote("100", T0)));
+        when(llm.ask(anyString())).thenReturn("Recomendo comprar agora, o preço vai subir.");
+
+        mockMvc.perform(get("/api/v1/watchlist/{id}/summary", item.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.guardrail.status").value("FALLBACK"))
+                .andExpect(jsonPath("$.guardrail.violations[*].rule").value(hasItem("RECOMENDACAO")))
+                .andExpect(jsonPath("$.summary").value(containsString("BTCUSDT (criptomoeda)")))
+                .andExpect(jsonPath("$.attribution").value(containsString("Fonte: binance")));
     }
 
     private static Quote quote(String price, Instant at) {
