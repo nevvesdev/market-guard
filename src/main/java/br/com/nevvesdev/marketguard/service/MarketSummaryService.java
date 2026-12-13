@@ -37,6 +37,7 @@ public class MarketSummaryService {
     private final AlertEventRepository events;
     private final LlmGatewayClient llm;
     private final GuardrailChain guardrails;
+    private final SummaryMetrics metrics;
     private final Clock clock;
 
     public MarketSummaryService(WatchlistRepository watchlist,
@@ -44,12 +45,14 @@ public class MarketSummaryService {
                                 AlertEventRepository events,
                                 LlmGatewayClient llm,
                                 GuardrailChain guardrails,
+                                SummaryMetrics metrics,
                                 Clock clock) {
         this.watchlist = watchlist;
         this.snapshots = snapshots;
         this.events = events;
         this.llm = llm;
         this.guardrails = guardrails;
+        this.metrics = metrics;
         this.clock = clock;
     }
 
@@ -64,16 +67,18 @@ public class MarketSummaryService {
         List<AlertEvent> alerts = events.findByAssetTypeAndSymbolOrderByTriggeredAtDesc(
                 item.getAssetType(), item.getSymbol(), Limit.of(ALERT_LIMIT));
         SummaryFacts facts = SummaryFactsBuilder.build(item, history, alerts);
-        String generated = llm.ask(SummaryPromptBuilder.build(facts));
+        String generated = metrics.timeLlmCall(() -> llm.ask(SummaryPromptBuilder.build(facts)));
 
         List<GuardrailViolation> violations = guardrails.check(generated, facts);
         String text = generated;
         GuardrailReport report = new GuardrailReport(SummaryStatus.VERIFIED, List.of());
         if (!violations.isEmpty()) {
             log.warn("Resumo do item {} bloqueado pelos guardrails: {}", id, violations);
+            violations.forEach(violation -> metrics.recordViolation(violation.rule()));
             text = FallbackSummaryBuilder.build(facts);
             report = new GuardrailReport(SummaryStatus.FALLBACK, violations);
         }
+        metrics.recordSummary(report.status());
         return new MarketSummary(text, AttributionBuilder.build(facts), report, facts, Instant.now(clock));
     }
 }

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Limit;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -51,6 +52,7 @@ class MarketSummaryServiceTest {
     private AlertEventRepository events;
     private LlmGatewayClient llm;
     private MarketSummaryService service;
+    private SimpleMeterRegistry registry;
 
     @BeforeEach
     void setUp() {
@@ -62,8 +64,10 @@ class MarketSummaryServiceTest {
                 new RecommendationGuardrail(),
                 new NumberGroundingGuardrail(),
                 new LengthGuardrail(new GuardrailProperties(1200))));
+        registry = new SimpleMeterRegistry();
         service = new MarketSummaryService(
-                watchlist, snapshots, events, llm, guardrails, Clock.fixed(NOW, ZoneOffset.UTC));
+                watchlist, snapshots, events, llm, guardrails, new SummaryMetrics(registry),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -156,6 +160,29 @@ class MarketSummaryServiceTest {
         assertThat(summary.guardrail().violations()).extracting(GuardrailViolation::rule)
                 .contains(GuardrailRule.NUMERO_NAO_FUNDAMENTADO);
         assertThat(summary.summary()).doesNotContain("99999");
+    }
+
+    @Test
+    void deveRegistrarMetricasDoResumoVerificado() {
+        stubItemWithHistory();
+        when(llm.ask(anyString())).thenReturn("Resumo gerado.");
+
+        service.summarize(1L);
+
+        assertThat(registry.counter("market.summary.generated", "status", "verified").count()).isEqualTo(1.0);
+        assertThat(registry.timer("market.llm.request", "outcome", "success").count()).isEqualTo(1L);
+    }
+
+    @Test
+    void deveRegistrarMetricasDoFallbackEDasViolacoes() {
+        stubItemWithHistory();
+        when(llm.ask(anyString())).thenReturn("Recomendo comprar agora.");
+
+        service.summarize(1L);
+
+        assertThat(registry.counter("market.summary.generated", "status", "fallback").count()).isEqualTo(1.0);
+        assertThat(registry.find("market.guardrail.violations").tag("rule", "recomendacao").counter().count())
+                .isGreaterThan(0.0);
     }
 
     private void stubItemWithHistory() {
