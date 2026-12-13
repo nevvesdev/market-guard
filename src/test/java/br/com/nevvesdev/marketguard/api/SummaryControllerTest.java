@@ -9,6 +9,8 @@ import br.com.nevvesdev.marketguard.model.AssetType;
 import br.com.nevvesdev.marketguard.model.MarketSummary;
 import br.com.nevvesdev.marketguard.model.SummaryFacts;
 import br.com.nevvesdev.marketguard.service.MarketSummaryService;
+import br.com.nevvesdev.marketguard.model.GuardrailReport;
+import br.com.nevvesdev.marketguard.model.SummaryStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -43,11 +45,20 @@ class SummaryControllerTest {
                 "BTCUSDT", AssetType.CRYPTO, new BigDecimal("100.5"), new BigDecimal("0.5"),
                 new BigDecimal("110"), new BigDecimal("90"), "binance", NOW, NOW, 3, NOW,
                 new BigDecimal("1.5"), List.of());
-        when(service.summarize(1L)).thenReturn(new MarketSummary("Resumo de teste.", facts, NOW));
+        MarketSummary summary = new MarketSummary(
+                "Resumo de teste.",
+                "Fonte: binance.",
+                new GuardrailReport(SummaryStatus.VERIFIED, List.of()),
+                facts,
+                NOW);
+        when(service.summarize(1L)).thenReturn(summary);
 
         mockMvc.perform(get("/api/v1/watchlist/1/summary"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary").value("Resumo de teste."))
+                .andExpect(jsonPath("$.attribution").value("Fonte: binance."))
+                .andExpect(jsonPath("$.guardrail.status").value("VERIFIED"))
+                .andExpect(jsonPath("$.guardrail.violations.length()").value(0))
                 .andExpect(jsonPath("$.facts.symbol").value("BTCUSDT"))
                 .andExpect(jsonPath("$.facts.assetType").value("CRYPTO"))
                 .andExpect(jsonPath("$.facts.source").value("binance"))

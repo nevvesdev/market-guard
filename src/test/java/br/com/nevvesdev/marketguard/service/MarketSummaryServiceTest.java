@@ -1,14 +1,22 @@
 package br.com.nevvesdev.marketguard.service;
 
 import br.com.nevvesdev.marketguard.client.LlmGatewayClient;
+import br.com.nevvesdev.marketguard.config.GuardrailProperties;
 import br.com.nevvesdev.marketguard.entity.QuoteSnapshot;
 import br.com.nevvesdev.marketguard.entity.WatchlistItem;
 import br.com.nevvesdev.marketguard.exception.LlmUnavailableException;
 import br.com.nevvesdev.marketguard.exception.NoMarketDataException;
 import br.com.nevvesdev.marketguard.exception.WatchlistItemNotFoundException;
+import br.com.nevvesdev.marketguard.guardrail.GuardrailChain;
+import br.com.nevvesdev.marketguard.guardrail.LengthGuardrail;
+import br.com.nevvesdev.marketguard.guardrail.NumberGroundingGuardrail;
+import br.com.nevvesdev.marketguard.guardrail.RecommendationGuardrail;
 import br.com.nevvesdev.marketguard.model.AssetType;
+import br.com.nevvesdev.marketguard.model.GuardrailRule;
+import br.com.nevvesdev.marketguard.model.GuardrailViolation;
 import br.com.nevvesdev.marketguard.model.MarketSummary;
 import br.com.nevvesdev.marketguard.model.Quote;
+import br.com.nevvesdev.marketguard.model.SummaryStatus;
 import br.com.nevvesdev.marketguard.repository.AlertEventRepository;
 import br.com.nevvesdev.marketguard.repository.QuoteSnapshotRepository;
 import br.com.nevvesdev.marketguard.repository.WatchlistRepository;
@@ -50,7 +58,12 @@ class MarketSummaryServiceTest {
         snapshots = mock(QuoteSnapshotRepository.class);
         events = mock(AlertEventRepository.class);
         llm = mock(LlmGatewayClient.class);
-        service = new MarketSummaryService(watchlist, snapshots, events, llm, Clock.fixed(NOW, ZoneOffset.UTC));
+        GuardrailChain guardrails = new GuardrailChain(List.of(
+                new RecommendationGuardrail(),
+                new NumberGroundingGuardrail(),
+                new LengthGuardrail(new GuardrailProperties(1200))));
+        service = new MarketSummaryService(
+                watchlist, snapshots, events, llm, guardrails, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -104,6 +117,45 @@ class MarketSummaryServiceTest {
         when(llm.ask(anyString())).thenThrow(new LlmUnavailableException("fora do ar"));
 
         assertThatThrownBy(() -> service.summarize(1L)).isInstanceOf(LlmUnavailableException.class);
+    }
+
+    @Test
+    void deveMarcarComoVerificadoEIncluirAtribuicao() {
+        stubItemWithHistory();
+        when(llm.ask(anyString())).thenReturn("Resumo gerado.");
+
+        MarketSummary summary = service.summarize(1L);
+
+        assertThat(summary.guardrail().status()).isEqualTo(SummaryStatus.VERIFIED);
+        assertThat(summary.guardrail().violations()).isEmpty();
+        assertThat(summary.attribution()).contains("Fonte: binance");
+    }
+
+    @Test
+    void deveSubstituirTextoComRecomendacaoPeloResumoDeterministico() {
+        stubItemWithHistory();
+        when(llm.ask(anyString())).thenReturn("Recomendo comprar agora.");
+
+        MarketSummary summary = service.summarize(1L);
+
+        assertThat(summary.guardrail().status()).isEqualTo(SummaryStatus.FALLBACK);
+        assertThat(summary.guardrail().violations()).extracting(GuardrailViolation::rule)
+                .contains(GuardrailRule.RECOMENDACAO);
+        assertThat(summary.summary()).isEqualTo(FallbackSummaryBuilder.build(summary.facts()));
+        assertThat(summary.attribution()).contains("Fonte: binance");
+    }
+
+    @Test
+    void deveSubstituirTextoComNumeroInventadoPeloResumoDeterministico() {
+        stubItemWithHistory();
+        when(llm.ask(anyString())).thenReturn("O preço é 99999.");
+
+        MarketSummary summary = service.summarize(1L);
+
+        assertThat(summary.guardrail().status()).isEqualTo(SummaryStatus.FALLBACK);
+        assertThat(summary.guardrail().violations()).extracting(GuardrailViolation::rule)
+                .contains(GuardrailRule.NUMERO_NAO_FUNDAMENTADO);
+        assertThat(summary.summary()).doesNotContain("99999");
     }
 
     private void stubItemWithHistory() {
