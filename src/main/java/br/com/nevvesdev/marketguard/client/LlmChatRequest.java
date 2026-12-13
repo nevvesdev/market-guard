@@ -1,4 +1,4 @@
 package br.com.nevvesdev.marketguard.client;
 
-public class LlmChatRequest {
+public record LlmChatRequest(String message) {
 }

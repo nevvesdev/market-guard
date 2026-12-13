@@ -1,4 +1,7 @@
 package br.com.nevvesdev.marketguard.client;
 
-public class LlmChatResponse {
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
+@JsonIgnoreProperties(ignoreUnknown = true)
+public record LlmChatResponse(String answer) {
 }

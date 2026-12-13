@@ -40,7 +40,7 @@ final class ProviderFailures {
                 source, "Resposta inválida do provedor " + source, ex);
     }
 
-    private static Duration retryAfter(HttpHeaders headers) {
+    static Duration retryAfter(HttpHeaders headers) {
         if (headers == null) {
             return null;
         }
@@ -56,7 +56,7 @@ final class ProviderFailures {
         }
     }
 
-    private static boolean isTimeout(Throwable throwable) {
+    static boolean isTimeout(Throwable throwable) {
         Throwable current = throwable;
         while (current != null) {
             if (current instanceof HttpTimeoutException || current instanceof SocketTimeoutException) {
