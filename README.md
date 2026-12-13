@@ -37,6 +37,7 @@ Os testes de persistência e de fluxo sobem um Postgres real com Testcontainers,
 | `MARKET_COLLECTOR_STOCK_CLOSE_HOUR` | Hora de fechamento da janela de coleta de ações (Brasília) | `18` |
 | `LLM_GATEWAY_URL` | URL base do llm-gateway | `http://localhost:8081` |
 | `LLM_GATEWAY_READ_TIMEOUT` | Timeout de leitura das respostas do gateway | `30s` |
+| `MARKET_GUARDRAILS_MAX_SUMMARY_CHARACTERS` | Tamanho máximo do texto do modelo aceito pelos guardrails | `1200` |
 
 ## Endpoints
 
@@ -82,6 +83,22 @@ Cada regra pertence a um ativo da watchlist e tem uma direção (`DROP`, `RISE` 
 
 O resumo é gerado pelo [llm-gateway](https://github.com/nevvesdev/llm-gateway), que precisa estar rodando (por padrão em `localhost:8081`). Os números são calculados pelo código a partir do histórico no Postgres, e o modelo só redige o texto: o prompt contém apenas preço, variação, fonte, horários e alertas recentes, com instruções para não inventar números, não prever e não recomendar compra ou venda. A resposta inclui o bloco `facts` com exatamente os dados enviados ao modelo.
 
+## Guardrails
+
+O texto do modelo só é devolvido se passar por verificações determinísticas, feitas em código e não por prompt:
+
+| Regra | Verificação |
+|---|---|
+| `RECOMENDACAO` | bloqueia linguagem de compra, venda ou manutenção |
+| `PREVISAO` | bloqueia projeções e verbos no futuro sobre preço |
+| `NUMERO_NAO_FUNDAMENTADO` | todo número do texto deve existir no bloco `facts`, aceitando arredondamento e formato brasileiro |
+| `DATA_NAO_FUNDAMENTADA` | toda data ou hora do texto deve bater com um horário dos fatos (UTC ou Brasília) |
+| `TEXTO_LONGO` | limite de caracteres configurável |
+
+Se qualquer regra falhar, o campo `summary` é substituído por um resumo montado pelo código apenas com os fatos, `guardrail.status` vira `FALLBACK` e `guardrail.violations` lista o que foi bloqueado. Quando tudo passa, o status é `VERIFIED`. O campo `attribution` sempre traz a fonte e os horários do dado, gerados pelo código.
+
+As regras de linguagem são heurísticas em português: frases de conselho fora da lista podem passar, e textos legítimos podem cair no fallback, que é a opção segura.
+
 ## Roadmap
 
 - [x] Fase 0: scaffold e cotação de cripto
@@ -89,7 +106,7 @@ O resumo é gerado pelo [llm-gateway](https://github.com/nevvesdev/llm-gateway),
 - [x] Fase 2: watchlist e coleta agendada com Postgres
 - [x] Fase 3: alertas por variação
 - [x] Fase 4: resumo por LLM via llm-gateway
-- [ ] Fase 5: guardrails
+- [x] Fase 5: guardrails
 - [ ] Fase 6: observabilidade, testes de integração e CI
 
 ## Desenvolvido por
