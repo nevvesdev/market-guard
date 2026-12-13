@@ -1,4 +1,6 @@
 package br.com.nevvesdev.marketguard.model;
 
-public class GuardrailReport {
+import java.util.List;
+
+public record GuardrailReport(SummaryStatus status, List<GuardrailViolation> violations) {
 }

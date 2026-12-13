@@ -1,4 +1,6 @@
 package br.com.nevvesdev.marketguard.model;
 
-public class SummaryStatus {
+public enum SummaryStatus {
+    VERIFIED,
+    FALLBACK
 }

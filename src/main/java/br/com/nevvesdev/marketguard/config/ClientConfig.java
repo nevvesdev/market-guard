@@ -9,9 +9,16 @@ import org.springframework.web.client.RestClient;
 
 import java.net.http.HttpClient;
 import java.time.Clock;
+import java.time.Duration;
 
 @Configuration
-@EnableConfigurationProperties({BinanceProperties.class, BrapiProperties.class, HttpProperties.class, CollectorProperties.class})
+@EnableConfigurationProperties({
+        BinanceProperties.class,
+        BrapiProperties.class,
+        HttpProperties.class,
+        CollectorProperties.class,
+        LlmGatewayProperties.class,
+        GuardrailProperties.class})
 public class ClientConfig {
 
     @Bean
@@ -23,7 +30,7 @@ public class ClientConfig {
     RestClient binanceRestClient(RestClient.Builder builder, BinanceProperties properties, HttpProperties http) {
         return builder
                 .baseUrl(properties.baseUrl())
-                .requestFactory(requestFactory(http))
+                .requestFactory(requestFactory(http.connectTimeout(), http.readTimeout()))
                 .build();
     }
 
@@ -31,16 +38,24 @@ public class ClientConfig {
     RestClient brapiRestClient(RestClient.Builder builder, BrapiProperties properties, HttpProperties http) {
         return builder
                 .baseUrl(properties.baseUrl())
-                .requestFactory(requestFactory(http))
+                .requestFactory(requestFactory(http.connectTimeout(), http.readTimeout()))
                 .build();
     }
 
-    private static ClientHttpRequestFactory requestFactory(HttpProperties http) {
+    @Bean
+    RestClient llmGatewayRestClient(RestClient.Builder builder, LlmGatewayProperties properties, HttpProperties http) {
+        return builder
+                .baseUrl(properties.baseUrl())
+                .requestFactory(requestFactory(http.connectTimeout(), properties.readTimeout()))
+                .build();
+    }
+
+    private static ClientHttpRequestFactory requestFactory(Duration connectTimeout, Duration readTimeout) {
         HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(http.connectTimeout())
+                .connectTimeout(connectTimeout)
                 .build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-        factory.setReadTimeout(http.readTimeout());
+        factory.setReadTimeout(readTimeout);
         return factory;
     }
 }

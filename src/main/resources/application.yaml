@@ -25,6 +25,11 @@ market:
     initial-delay: PT10S
     stock-open-hour: 10
     stock-close-hour: 18
+  llm-gateway:
+    base-url: ${LLM_GATEWAY_URL:http://localhost:8081}
+    read-timeout: ${LLM_GATEWAY_READ_TIMEOUT:30s}
+  guardrails:
+    max-summary-characters: ${MARKET_GUARDRAILS_MAX_SUMMARY_CHARACTERS:1200}
 
 management:
   endpoints:

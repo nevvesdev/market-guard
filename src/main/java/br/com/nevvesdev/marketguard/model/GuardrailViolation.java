@@ -1,4 +1,4 @@
 package br.com.nevvesdev.marketguard.model;
 
-public class GuardrailViolation {
+public record GuardrailViolation(GuardrailRule rule, String detail) {
 }
