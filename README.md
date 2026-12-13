@@ -1,5 +1,7 @@
 # Market Guard
 
+[![CI](https://github.com/nevvesdev/market-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/nevvesdev/market-guard/actions/workflows/ci.yml)
+
 Monitor de mercado de criptomoedas e ações com guardrails: cotações com fonte e horário sempre visíveis e, nas próximas fases, alertas e resumos por LLM que nunca recomendam compra ou venda.
 
 ## Stack
@@ -55,6 +57,7 @@ Os testes de persistência e de fluxo sobem um Postgres real com Testcontainers,
 | DELETE | `/api/v1/alert-rules/{id}` | Remove uma regra |
 | GET | `/api/v1/alerts?limit=20` | Alertas disparados, dos mais recentes para os mais antigos |
 | GET | `/api/v1/watchlist/{id}/summary` | Resumo em linguagem natural do ativo, gerado pelo llm-gateway a partir do histórico e dos alertas, junto com os dados usados |
+| GET | `/actuator/prometheus` | Métricas no formato Prometheus |
 
 Toda cotação traz `source` (origem do dado), `marketTime` (horário do dado no provedor) e `fetchedAt` (horário da consulta). A janela de variação, máxima, mínima e volume é de 24h para cripto e do pregão do dia para ações.
 
@@ -99,6 +102,22 @@ Se qualquer regra falhar, o campo `summary` é substituído por um resumo montad
 
 As regras de linguagem são heurísticas em português: frases de conselho fora da lista podem passar, e textos legítimos podem cair no fallback, que é a opção segura.
 
+## Observabilidade
+
+As métricas ficam em `/actuator/prometheus`:
+
+| Métrica | Tags | O que mede |
+|---|---|---|
+| `market_summary_generated_total` | `status` (`verified`, `fallback`) | resumos entregues, com ou sem bloqueio dos guardrails |
+| `market_guardrail_violations_total` | `rule` | violações por regra |
+| `market_llm_request_seconds` | `outcome` (`success`, `error`) | latência das chamadas ao llm-gateway |
+
+Consulta útil de taxa de bloqueio: `sum(rate(market_summary_generated_total{status="fallback"}[5m])) / sum(rate(market_summary_generated_total[5m]))`.
+
+## Testes
+
+Os testes de integração usam Postgres real via Testcontainers e um servidor WireMock no lugar do llm-gateway, cobrindo resposta normal, limite (429), erro (5xx), resposta vazia e timeout. É preciso ter o Docker rodando: `./mvnw clean verify`. O CI do GitHub Actions roda o mesmo comando a cada push.
+
 ## Roadmap
 
 - [x] Fase 0: scaffold e cotação de cripto
@@ -107,7 +126,7 @@ As regras de linguagem são heurísticas em português: frases de conselho fora 
 - [x] Fase 3: alertas por variação
 - [x] Fase 4: resumo por LLM via llm-gateway
 - [x] Fase 5: guardrails
-- [ ] Fase 6: observabilidade, testes de integração e CI
+- [x] Fase 6: observabilidade, testes de integração e CI
 
 ## Desenvolvido por
 
