@@ -52,19 +52,19 @@ public final class SummaryPromptBuilder {
         return prompt.toString();
     }
 
-    private static String number(BigDecimal value) {
+    static String number(BigDecimal value) {
         return value == null ? UNAVAILABLE : value.stripTrailingZeros().toPlainString();
     }
 
-    private static String percent(BigDecimal value) {
+    static String percent(BigDecimal value) {
         return value == null ? UNAVAILABLE : number(value) + "%";
     }
 
-    private static String time(Instant value) {
+    static String time(Instant value) {
         return value == null ? UNAVAILABLE : value.toString();
     }
 
-    private static String label(AssetType assetType) {
+    static String label(AssetType assetType) {
         return switch (assetType) {
             case CRYPTO -> "criptomoeda";
             case STOCK -> "ação da B3";
